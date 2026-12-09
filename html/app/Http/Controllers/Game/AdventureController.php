@@ -284,14 +284,8 @@ class AdventureController extends Controller
                 $classes = $request->input('classrooms');
             }
             foreach ($classes as $cls) {
-                $count = 0;
-                $adventures = GameAdventure::findByClassroom($cls);
-                if ($adventures) $count = $adventures->count();
-                if ($count > 0) {
-                    $open = false;
-                } else {
-                    $open = true;
-                }
+                $opened = GameAdventure::findByClassroom($cls);
+                $open = $opened ? false : true;
                 $e = GameAdventure::create([
                     'syear' => current_year(),
                     'uuid' => $user->uuid,
@@ -312,8 +306,8 @@ class AdventureController extends Controller
         $user = Auth::user();
         if ($user->user_type == 'Teacher') {
             $e = GameAdventure::find($adventure_id);
-            $count = GameAdventure::findByClassroom($e->classroom_id)->count();
-            if ($count > 0 && $request->input('open')) {
+            $opened = GameAdventure::findByClassroom($e->classroom_id);
+            if ($opened && $opened->id != $e->id && $request->input('open')) {
                 return redirect()->route('game.worksheet_assign', [ 'worksheet_id' => $e->worksheet_id ])->with('error', '該班級已經在其它地圖中進行探險，因此無法開啟探險任務!');
             } else {
                 if ($request->input('open')) {
@@ -396,7 +390,12 @@ class AdventureController extends Controller
     public function process_pass(Request $request)
     {
         $p = GameProcess::find($request->input('pid'));
-        if ($request->input('pass') == 'yes') {
+        $pass = ($request->input('pass') == 'yes');
+        if ($pass == ($p->reviewed_at != null)) {
+            //狀態未改變，避免重複發放或扣除獎勵
+            return response()->json([ 'process' => $p ])->setEncodingOptions(JSON_UNESCAPED_UNICODE);
+        }
+        if ($pass) {
             if ($p->task->reward_xp) {
                 $p->character->xp += $p->task->reward_xp;
             }

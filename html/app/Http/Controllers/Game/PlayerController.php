@@ -680,7 +680,7 @@ class PlayerController extends Controller
         $character = GameCharacter::find(Auth::user()->uuid);
         ExitArena::dispatch($character);
         $items = GameItem::all();
-        $adventure = GameAdventure::findByClassroom($character->classroom_id)->first();
+        $adventure = GameAdventure::findByClassroom($character->classroom_id);
         if ($adventure) {
             return view('game.adventure', [ 'adventure' => $adventure, 'character' => $character, 'items' => $items ]);
         } else {
@@ -704,6 +704,7 @@ class PlayerController extends Controller
                 'adventure_id' => $adventure->id,
                 'worksheet_id' => $adventure->worksheet_id,
                 'task_id' => $task->id,
+                'completed_at' => Carbon::now(),
             ]);
             if ($task->review) {
                 $result = 'wait_review';

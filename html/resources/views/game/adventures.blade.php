@@ -87,29 +87,24 @@
                     <td class="p-2 w-16">{{ $c->seat }}</td>
                     <td class="p-2 w-32">{{ $c->name }}</td>
                     <td class="p-2 w-[26rem]">
+                        @php $done = $c->travel($adventure->id)->keyBy('task_id'); @endphp
                         <ol class="flex items-center w-full">
                         @foreach ($adventure->worksheet->tasks as $t)
-                            @if (!($loop->last))
-                                @if ($c->visited($adventure->id, $t->id))
-                            <li id="line{{ $c->seat }}_{{ $t->id }}" data-seat="{{ $c->seat }}" data-task="{{ $t->id }}" role="line" class="flex w-full items-center text-blue-600 after:content-[''] after:w-full after:h-1 after:border-b after:border-blue-300 after:border-4 after:inline-block">
-                                <span id="node{{ $c->seat }}_{{ $t->id }}" data-seat="{{ $c->seat }}" data-task="{{ $t->id }}" role="node" class="flex items-center justify-center w-4 h-4 bg-blue-300 rounded-full shrink-0" title="{{ $t->title }}">
+                            @php
+                                $p = $done->get($t->id);
+                                $state = $p ? ($p->reviewed_at ? 'pass' : 'wait') : 'none';
+                            @endphp
+                            <li id="line{{ $c->seat }}_{{ $t->id }}" data-seat="{{ $c->seat }}" data-task="{{ $t->id }}" role="line" class="flex w-full items-center @if (!$loop->last) after:content-[''] after:w-full after:h-1 after:border-4 after:inline-block @endif {{ $state == 'pass' ? 'after:border-blue-300' : 'after:border-gray-100' }}">
+                                <span id="node{{ $c->seat }}_{{ $t->id }}" data-seat="{{ $c->seat }}" data-task="{{ $t->id }}" role="node" class="flex items-center justify-center w-4 h-4 rounded-full shrink-0 {{ $state == 'pass' ? 'bg-blue-300' : ($state == 'wait' ? 'bg-amber-300' : 'bg-gray-100') }}" title="{{ $t->title }}{{ $state == 'wait' ? '（待審核）' : '' }}">
+                                @if ($state == 'pass')
                                     <svg class="w-3 h-3 text-blue-600" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 16 12">
                                         <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M1 5.917 5.724 10.5 15 1.5"/>
                                     </svg>
+                                @endif
                                 </span>
                             </li>
-                                @else
-                            <li id="line{{ $c->seat }}_{{ $t->id }}" data-seat="{{ $c->seat }}" data-task="{{ $t->id }}" role="line" class="flex w-full items-center text-gray-600 after:content-[''] after:w-full after:h-1 after:border-b after:border-gray-100 after:border-4 after:inline-block">
-                                <span id="node{{ $c->seat }}_{{ $t->id }}" data-seat="{{ $c->seat }}" data-task="{{ $t->id }}" role="node" class="flex items-center justify-center w-4 h-4 bg-gray-100 rounded-full shrink-0" title="{{ $t->title }}"></span>
-                            </li>
-                                @endif
-                            @else
-                            <li id="line{{ $c->seat }}_{{ $t->id }}" data-seat="{{ $c->seat }}" data-task="{{ $t->id }}" role="line" class="flex items-center w-full text-gray-600">
-                                <span id="node{{ $c->seat }}_{{ $t->id }}" data-seat="{{ $c->seat }}" data-task="{{ $t->id }}" role="node" class="flex items-center justify-center w-4 h-4 bg-gray-100 rounded-full shrink-0" title="{{ $t->title }}"></span>
-                            </li>
-                            @endif
                         @endforeach
-                        </ol>                                         
+                        </ol>
                     </td>
                 </tr>
                 @endforeach
@@ -193,22 +188,28 @@
         var nodes = document.querySelectorAll('button[role="list"]');
         nodes.forEach( (node) => {
             if (node.id == 'list' + tno) {
-                node.classList.replace('text-gray-300', 'text-blue-500');
+                node.classList.remove('text-gray-500');
+                node.classList.add('text-blue-500');
             } else {
-                node.classList.replace('text-blue-500', 'text-gray-300');
+                node.classList.remove('text-blue-500');
+                node.classList.add('text-gray-500');
             }
         });
         if (tno == 0) {
             progress_view.classList.remove('hidden');
-            process_view.classList.remove('flex').add('hidden');
+            progress_view.classList.add('flex');
+            process_view.classList.remove('flex');
+            process_view.classList.add('hidden');
             document.getElementById('title').innerHTML = '探險地圖介紹';
             document.getElementById('story').innerHTML = worksheet.intro;
             document.getElementById('task').innerHTML = worksheet.description;
             document.getElementById('reward').innerHTML = '';
             return;
         }
+        progress_view.classList.remove('flex');
         progress_view.classList.add('hidden');
-        process_view.classList.remove('hidden').add('flex');
+        process_view.classList.remove('hidden');
+        process_view.classList.add('flex');
         tid = tno;
         document.getElementById('title').innerHTML = tasks[tno].title;
         document.getElementById('story').innerHTML = tasks[tno].story;
@@ -240,54 +241,63 @@
                 var p = response.data.processes[k];
                 processes[p.seat] = p;
             }
-            if (adventure.begin == tno) {
-                for (var k in characters) {
-                    document.getElementById('char' + k).classList.remove('hidden');
-                    if (processes[k]) {
-                        if (processes[k].comments != null) {
-                            document.getElementById('comment' + k).value = processes[k].comments;
-                        } else {
-                            document.getElementById('comment' + k).value = '';
-                        }
-                        if (processes[k].reviewed_at != null) {
-                            document.getElementById('ok' + k).checked = true;
-                        } else {
-                            document.getElementById('ok' + k).checked = false;
-                        }
-                        if (processes[k].noticed) {
-                            document.getElementById('notice' + k).checked = true;
-                        } else {
-                            document.getElementById('notice' + k).checked = false;
-                        }
-                    }
+            for (var k in characters) {
+                var p = processes[k];
+                var row = document.getElementById('char' + k);
+                if (worksheet.next_task == tno || p) {
+                    row.classList.remove('hidden');
+                } else {
+                    row.classList.add('hidden');
                 }
-            } else {
-                for (var k in characters) {
-                    document.getElementById('char' + k).classList.add('hidden');
-                }
-                for (var k in processes) {
-                    document.getElementById('char' + k).classList.remove('hidden');
-                    if (processes[k].comments != null) {
-                        document.getElementById('comment' + k).value = processes[k].comments;
-                    } else {
-                        document.getElementById('comment' + k).value = '';
-                    }
-                    if (processes[k].reviewed_at != null) {
-                        document.getElementById('ok' + k).checked = true;
-                    } else {
-                        document.getElementById('ok' + k).checked = false;
-                    }
-                    if (processes[k].noticed) {
-                        document.getElementById('notice' + k).checked = true;
-                    } else {
-                        document.getElementById('notice' + k).checked = false;
-                    }
-                }
+                fill_row(k, p);
+                set_node(k, tno, p ? (p.reviewed_at != null ? 'pass' : 'wait') : 'none');
             }
         });
     }
 
+    function fill_row(seat, p) {
+        var done = document.getElementById('done' + seat);
+        var comment = document.getElementById('comment' + seat);
+        var ok = document.getElementById('ok' + seat);
+        var notice = document.getElementById('notice' + seat);
+        if (p) {
+            done.innerHTML = p.completed_at ? p.completed_at : '已完成';
+            comment.value = p.comments != null ? p.comments : '';
+            ok.checked = (p.reviewed_at != null);
+            notice.checked = !!p.noticed;
+            comment.disabled = false;
+            ok.disabled = false;
+            notice.disabled = false;
+        } else {
+            done.innerHTML = '未完成';
+            comment.value = '';
+            ok.checked = false;
+            notice.checked = false;
+            comment.disabled = true;
+            ok.disabled = true;
+            notice.disabled = true;
+        }
+    }
+
+    function set_node(seat, task_id, state) {
+        var line = document.getElementById('line' + seat + '_' + task_id);
+        var node = document.getElementById('node' + seat + '_' + task_id);
+        if (!line || !node) return;
+        line.classList.remove('after:border-blue-300', 'after:border-gray-100');
+        line.classList.add(state == 'pass' ? 'after:border-blue-300' : 'after:border-gray-100');
+        node.classList.remove('bg-blue-300', 'bg-amber-300', 'bg-gray-100');
+        node.classList.add(state == 'pass' ? 'bg-blue-300' : (state == 'wait' ? 'bg-amber-300' : 'bg-gray-100'));
+        node.setAttribute('title', tasks[task_id].title + (state == 'wait' ? '（待審核）' : ''));
+        node.innerHTML = '';
+        if (state == 'pass') {
+            var tmp = check_mark.cloneNode(true);
+            tmp.removeAttribute('id');
+            node.appendChild(tmp);
+        }
+    }
+
     function task_comments(seat) {
+        if (!processes[seat]) return;
         var comments = document.getElementById('comment' + seat).value;
         window.axios.post('{{ route('game.process_comments') }}', {
             pid: processes[seat].id,
@@ -298,17 +308,14 @@
                 'X-CSRF-TOKEN': '{{ csrf_token() }}'
             }
         }).then( (response) => {
-            var process = response.data.process;
-            processes[seat] = process;
+            processes[seat] = response.data.process;
         });
     }
 
     function task_notice(seat) {
+        if (!processes[seat]) return;
         var node = document.getElementById('notice' + seat);
-        var notice = 'no';
-        if (node.checked) {
-            notice = 'yes';
-        }
+        var notice = node.checked ? 'yes' : 'no';
         window.axios.post('{{ route('game.process_notice') }}', {
             pid: processes[seat].id,
             notice: notice,
@@ -318,15 +325,16 @@
                 'X-CSRF-TOKEN': '{{ csrf_token() }}'
             }
         }).then( (response) => {
-            var process = response.data.process;
-            processes[seat] = process;
+            processes[seat] = response.data.process;
+        }).catch( () => {
+            node.checked = !node.checked;
         });
     }
 
     function task_review(seat) {
+        if (!processes[seat]) return;
         var node = document.getElementById('ok' + seat);
-        var pass = 'no';
-        if (node.checked) pass='yes';
+        var pass = node.checked ? 'yes' : 'no';
         window.axios.post('{{ route('game.process_pass') }}', {
             pid: processes[seat].id,
             pass: pass,
@@ -338,23 +346,10 @@
         }).then( (response) => {
             var process = response.data.process;
             processes[seat] = process;
-            if (process.reviewed_at != null) {
-                var line = document.getElementById('line' + seat + '_' + process.task_id);
-                line.classList.replace('text-gray-600', 'text-blue-600');
-                line.classList.replace('after:border-gray-100', 'after:border-blue-300');
-                var node = document.getElementById('node' + seat + '_' + process.task_id);
-                node.classList.replace('bg-gray-100', 'bg-blue-300');
-                var tmp = check_mark.cloneNode(true);
-                tmp.removeAttribute('id');
-                node.appendChild(tmp);
-            } else {
-                var line = document.getElementById('line' + seat + '_' + process.task_id);
-                line.classList.replace('text-blue-600', 'text-gray-600');
-                line.classList.replace('after:border-blue-300', 'after:border-gray-100');
-                var node = document.getElementById('node' + seat + '_' + process.task_id);
-                node.classList.replace('bg-blue-300', 'bg-gray-100');
-                node.innerHTML = '';
-            }
+            fill_row(seat, process);
+            set_node(seat, process.task_id, process.reviewed_at != null ? 'pass' : 'wait');
+        }).catch( () => {
+            node.checked = !node.checked;
         });
     }
 </script>

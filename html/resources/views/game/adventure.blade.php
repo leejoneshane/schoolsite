@@ -329,7 +329,7 @@
                 document.getElementById('completed').innerHTML = '完成於' + pro.completed_at;
                 document.getElementById('completed').classList.remove('hidden');
             } else {
-                document.getElementById('done').removeAttribute('checked');
+                document.getElementById('done').checked = false;
                 document.getElementById('label_done').classList.remove('hidden');
                 document.getElementById('completed').classList.add('hidden');
             }
@@ -363,9 +363,12 @@
             var result = response.data.result;
             var pro = response.data.process;
             process[tid] = pro;
+            tasks[tid].visited = true;
             var node = document.getElementById('list' + tid);
-            if (result == 'success') {
-                tasks[tid].visited = true;
+            if (result == 'wait_review') {
+                alert('已送出，請等待老師審核！');
+            }
+            if (result == 'success' || pro.reviewed_at != null) {
                 node.classList.replace('text-blue-500', 'text-teal-500');
                 var myid = tasks[tid].next_task;
                 var node = document.getElementById('list' + myid);
@@ -376,6 +379,9 @@
             }
             redraw_lines();
             taskModal.hide();
+        }).catch( () => {
+            document.getElementById('done').checked = false;
+            alert('送出失敗，請稍後再試！');
         });
     }
 
