@@ -214,7 +214,7 @@ class AdventureController extends Controller
         if ($request->has('title')) $e->title = $request->input('title');
         if ($request->has('story')) $e->story = $request->input('story');
         if ($request->has('task')) $e->task = $request->input('task');
-        if ($request->has('review')) $e->review = ($request->input('task') == 'yes');
+        if ($request->has('review')) $e->review = ($request->input('review') == 'yes');
         if ($request->has('xp')) $e->reward_xp = $request->input('xp');
         if ($request->has('gp')) $e->reward_gp = $request->input('gp');
         if ($request->has('item')) $e->reward_item = $request->input('item');

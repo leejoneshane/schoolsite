@@ -31,6 +31,11 @@ class GameTask extends Model
         'next',
     ];
 
+    //以下屬性需進行資料庫欄位格式轉換
+    protected $casts = [
+        'review' => 'boolean',
+    ];
+
     //以下為透過程式動態產生之屬性
     protected $appends = [
         'is_orphan',

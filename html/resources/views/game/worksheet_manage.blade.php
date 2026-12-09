@@ -285,26 +285,16 @@
             document.getElementById('review').checked = true;
             document.getElementById('xp').value = 0;
             document.getElementById('gp').value = 0;
-            var items = document.getElementById('item').options;
-            items.forEach( item => {
-                item.removeAttribute('selected');
-            });
+            document.getElementById('item').value = '';
             document.getElementById('head').innerHTML = '新增任務';
         } else {
             document.getElementById('title').value = tasks[tid].title;
             window.story.setData(tasks[tid].story);
             window.task.setData(tasks[tid].task);
-            document.getElementById('review').checked = tasks[tid].review;
+            document.getElementById('review').checked = !!tasks[tid].review;
             document.getElementById('xp').value = tasks[tid].reward_xp;
             document.getElementById('gp').value = tasks[tid].reward_gp;
-            var items = document.getElementById('item').options;
-            items.forEach( item => {
-                if (item.value == tasks[tid].reward_item) {
-                    item.setAttribute('selected', null);
-                } else {
-                    item.removeAttribute('selected');
-                }
-            });
+            document.getElementById('item').value = tasks[tid].reward_item ? tasks[tid].reward_item : '';
             document.getElementById('head').innerHTML = '編輯任務';
         }
         taskModal.show();
@@ -375,6 +365,7 @@
         } else {
             window.axios.post('{{ route('game.task_edit') }}', {
                 tid: tid,
+                title: title,
                 story: story,
                 task: task,
                 review: review,
