@@ -203,7 +203,7 @@
         var y = tasks[id].coordinate_y - 16;
         var rect = canvas.getBoundingClientRect();
         spot.style.color = 'aqua';
-        if (tasks[id].visited && process[id].reviewed_at != null) {
+        if (tasks[id].visited && process[id] && process[id].reviewed_at != null) {
             spot.style.color = 'darkgray';
         }
         var xml = new XMLSerializer().serializeToString(spot);
@@ -217,7 +217,7 @@
         tmp.setAttribute('data-y', y);
         tmp.setAttribute('role', 'task');
         tmp.setAttribute('draggable', false);
-        tmp.setAttribute('onclick', 'move_mark(' + id + ')');
+        tmp.setAttribute('onclick', 'open_view(' + id + ')');
         tmp.style.position = 'absolute';
         tmp.style.zIndex = 2;
         tmp.style.top = y + parseInt(rect.top) + 'px';
@@ -241,7 +241,7 @@
             }
             if (done) {
                 var to = tasks[from].next_task;
-                var next = (tasks[to].visited && process[to].reviewed_at != null);
+                var next = (to > 0 && tasks[to] && tasks[to].visited && process[to] && process[to].reviewed_at != null);
                 if (to > 0) {
                     if (next) {
                         ctx.beginPath();
@@ -270,10 +270,10 @@
             if (typeof tmp === 'undefined' || tmp === null) {
                 create_mark(from);
             }
-            var done = (tasks[from].visited && process[from].reviewed_at != null);
+            var done = (tasks[from].visited && process[from] && process[from].reviewed_at != null);
             if (done) {
                 var to = tasks[from].next_task;
-                if (to > 0) {
+                if (to > 0 && tasks[to]) {
                     var tmp = document.getElementById('spot' + to); 
                     if (typeof tmp === 'undefined' || tmp === null) {
                         create_dot(to);
@@ -323,21 +323,22 @@
                 msg += '　道具：' + items[myid].name;
             }
             document.getElementById('reward').innerHTML = msg;
-            if (tasks[tno].visited && process[tno].completed_at != null) {
+            var pro = process[tno] || {};
+            if (tasks[tno].visited && pro.completed_at != null) {
                 document.getElementById('label_done').classList.add('hidden');
-                document.getElementById('completed').innerHTML = '完成於' + process[tno].completed_at;
+                document.getElementById('completed').innerHTML = '完成於' + pro.completed_at;
                 document.getElementById('completed').classList.remove('hidden');
             } else {
                 document.getElementById('done').removeAttribute('checked');
                 document.getElementById('label_done').classList.remove('hidden');
                 document.getElementById('completed').classList.add('hidden');
             }
-            if (process[tno].comments) {
-                document.getElementById('comments').innerHTML = process[tno].comments;
+            if (pro.comments) {
+                document.getElementById('comments').innerHTML = pro.comments;
             } else {
                 document.getElementById('comments').innerHTML = '<p> </p>';
             }
-            if (process[tno].reviewed_at) {
+            if (pro.reviewed_at) {
                 document.getElementById('reviewed').innerHTML = '已通過！';
             } else {
                 document.getElementById('reviewed').innerHTML = '尚未通過！';
@@ -368,8 +369,10 @@
                 node.classList.replace('text-blue-500', 'text-teal-500');
                 var myid = tasks[tid].next_task;
                 var node = document.getElementById('list' + myid);
-                node.classList.replace('text-gray-300', 'text-blue-500');
-                node.setAttribute('onclick', 'open_view(' + myid + ')');
+                if (node) {
+                    node.classList.replace('text-gray-300', 'text-blue-500');
+                    node.setAttribute('onclick', 'open_view(' + myid + ')');
+                }
             }
             redraw_lines();
             taskModal.hide();
@@ -396,8 +399,10 @@
         node.classList.replace('text-blue-500', 'text-teal-500');
         var myid = tasks[tid].next_task;
         var node = document.getElementById('list' + myid);
-        node.classList.replace('text-gray-300', 'text-blue-500');
-        node.setAttribute('onclick', 'open_view(' + myid + ')');
+        if (node) {
+            node.classList.replace('text-gray-300', 'text-blue-500');
+            node.setAttribute('onclick', 'open_view(' + myid + ')');
+        }
         redraw_lines();
         open_view(tid);
     }
