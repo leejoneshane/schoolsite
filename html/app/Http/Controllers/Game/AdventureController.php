@@ -283,7 +283,17 @@ class AdventureController extends Controller
             } else {
                 $classes = $request->input('classrooms');
             }
+            if (empty($classes)) {
+                $classes = [];
+            }
             foreach ($classes as $cls) {
+                $exists = GameAdventure::where('syear', current_year())
+                    ->where('classroom_id', $cls)
+                    ->where('worksheet_id', $worksheet_id)
+                    ->first();
+                if ($exists) {
+                    continue;
+                }
                 $opened = GameAdventure::findByClassroom($cls);
                 $open = $opened ? false : true;
                 $e = GameAdventure::create([
@@ -358,9 +368,15 @@ class AdventureController extends Controller
     {
         $room_id = session('gameclass');
         if (!$room_id) $room_id = session('viewclass');
+        if (!$room_id) $room_id = $request->input('room_id');
         $adventure_id = $request->input('aid');
         $task_id = $request->input('tid');
-        $processes = GameProcess::findByClassroom($room_id, $adventure_id, $task_id);
+        $uuids = $room_id ? GameCharacter::findByClass($room_id)->pluck('uuid') : collect();
+        $processes = GameProcess::whereIn('uuid', $uuids)
+            ->where('adventure_id', $adventure_id)
+            ->where('task_id', $task_id)
+            ->orderBy('seat')
+            ->get();
         return response()->json([ 'processes' => $processes ])->setEncodingOptions(JSON_UNESCAPED_UNICODE);
     }
 

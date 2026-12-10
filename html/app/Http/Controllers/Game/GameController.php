@@ -20,6 +20,7 @@ use App\Models\GameItem;
 use App\Models\GameSetting;
 use App\Models\GameDelay;
 use App\Models\GameLog;
+use App\Models\GameAdventure;
 use App\Models\Watchdog;
 use App\Events\GameRoomChannel;
 use App\Events\GamePartyChannel;
@@ -601,6 +602,9 @@ class GameController extends Controller
             foreach ($characters as $ch) {
                 $ch->upgrade();
             }
+            GameAdventure::where('syear', '<', current_year())
+                ->where('open', true)
+                ->update(['open' => false]);
             return redirect()->route('game');
         } else {
             return redirect()->route('game.player');

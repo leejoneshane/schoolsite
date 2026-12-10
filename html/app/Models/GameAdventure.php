@@ -51,7 +51,7 @@ class GameAdventure extends Model
     //篩選指定班級的開放中的探險地圖
     public static function findByClassroom($room_id)
     {
-        return GameAdventure::where('syear', current_year())->where('classroom_id', $room_id)->where('open', true)->first();
+        return GameAdventure::where('syear', current_year())->where('classroom_id', $room_id)->where('open', true)->orderByDesc('id')->first();
     }
 
     //篩選指定學習單的所有地圖探險

@@ -1,12 +1,20 @@
 @extends('layouts.game')
 
 @section('content')
+<style>
+    .game-class-card {
+        background-image: linear-gradient(to right, #16bdca, #3f83f8);
+    }
+    .game-class-card:hover {
+        background-image: linear-gradient(to right, #e3a008, #e74694);
+    }
+</style>
 <div class="sm:p-4 md:p-8">
     <div class="container mx-auto">
         <div class="grid grid-cols-1 gap-4">
         @foreach ($classes as $cls)
         <a href="{{ route('game.room', [ 'room_id' => $cls->id ]) }}"
-            class="relative flex h-full flex-col rounded-md bg-gradient-to-r from-teal-400 to-blue-500 hover:from-yellow-400 hover:to-pink-500 p-2.5 sm:rounded-lg sm:p-5">
+            class="game-class-card relative flex h-full flex-col rounded-md p-2.5 sm:rounded-lg sm:p-5">
             <span class="inline-flex text-md mb-2 font-semibold text-gray-900 hover:text-black sm:mb-1.5">
                 {{ $cls->name }}
                 <span class="ml-10 text-sm text-gray-400 sm:block">

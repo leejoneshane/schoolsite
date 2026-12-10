@@ -694,6 +694,9 @@ class PlayerController extends Controller
         $character = GameCharacter::find($request->input('uuid'));
         $adventure = GameAdventure::find($request->input('aid'));
         $task = GameTask::find($request->input('tid'));
+        if (!$character || !$adventure || !$task) {
+            return response()->json([ 'result' => 'error', 'process' => null ], 404)->setEncodingOptions(JSON_UNESCAPED_UNICODE);
+        }
         $process = GameProcess::findByTask($character->uuid, $adventure->id, $task->id);
         if (!$process) {
             $process = GameProcess::create([
@@ -708,15 +711,19 @@ class PlayerController extends Controller
             ]);
             if ($task->review) {
                 $result = 'wait_review';
-            } else {
-                $result = 'success';
-                $process->reviewed_at = $process->completed_at;
-                $process->save();
-                if ($task->reward_xp > 0) $character->xp += $task->reward_xp;
-                if ($task->reward_gp > 0) $character->gp += $task->reward_gp;
-                if ($task->reward_item > 0) $character->get_item($task->reward_item);
-                $character->save();
-            }    
+            }
+        }
+        if (!$task->review && !$process->reviewed_at) {
+            $result = 'success';
+            if (!$process->completed_at) {
+                $process->completed_at = Carbon::now();
+            }
+            $process->reviewed_at = $process->completed_at;
+            $process->save();
+            if ($task->reward_xp > 0) $character->xp += $task->reward_xp;
+            if ($task->reward_gp > 0) $character->gp += $task->reward_gp;
+            $character->save();
+            if ($task->reward_item > 0) $character->get_item($task->reward_item);
         }
         return response()->json([ 'result' => $result, 'process' => $process ])->setEncodingOptions(JSON_UNESCAPED_UNICODE);
     }

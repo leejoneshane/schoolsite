@@ -92,7 +92,7 @@
                         @foreach ($adventure->worksheet->tasks as $t)
                             @php
                                 $p = $done->get($t->id);
-                                $state = $p ? ($p->reviewed_at ? 'pass' : 'wait') : 'none';
+                                $state = $p ? (($p->reviewed_at || (!$t->review && $p->completed_at)) ? 'pass' : 'wait') : 'none';
                             @endphp
                             <li id="line{{ $c->seat }}_{{ $t->id }}" data-seat="{{ $c->seat }}" data-task="{{ $t->id }}" role="line" class="flex w-full items-center @if (!$loop->last) after:content-[''] after:w-full after:h-1 after:border-4 after:inline-block @endif {{ $state == 'pass' ? 'after:border-blue-300' : 'after:border-gray-100' }}">
                                 <span id="node{{ $c->seat }}_{{ $t->id }}" data-seat="{{ $c->seat }}" data-task="{{ $t->id }}" role="node" class="flex items-center justify-center w-4 h-4 rounded-full shrink-0 {{ $state == 'pass' ? 'bg-blue-300' : ($state == 'wait' ? 'bg-amber-300' : 'bg-gray-100') }}" title="{{ $t->title }}{{ $state == 'wait' ? '（待審核）' : '' }}">
@@ -176,6 +176,13 @@
     tasks[{{ $t->id }}] = @json($t, JSON_UNESCAPED_UNICODE);
     @endforeach
     var processes = new Array();
+    var initialProcesses = {};
+    @foreach ($characters as $c)
+    @foreach ($c->travel($adventure->id) as $proc)
+    if (!initialProcesses[{{ $proc->task_id }}]) initialProcesses[{{ $proc->task_id }}] = {};
+    initialProcesses[{{ $proc->task_id }}]['{{ strtolower($c->uuid) }}'] = @json($proc, JSON_UNESCAPED_UNICODE);
+    @endforeach
+    @endforeach
     var items = new Array();
     @foreach ($items as $t)
     items[{{ $t->id }}] = @json($t, JSON_UNESCAPED_UNICODE);
@@ -222,10 +229,12 @@
             msg += '　金幣：' + tasks[tno].reward_gp;
         }
         var myid = tasks[tno].reward_item;
-        if (myid) {
+        if (myid && items[myid]) {
             msg += '　道具：' + items[myid].name;
         }
         document.getElementById('reward').innerHTML = msg;
+        var cachedByUuid = Object.assign({}, initialProcesses[tno] || {});
+        render_task_processes(tno, cachedByUuid);
         window.axios.post('{{ route('game.get_processes') }}', {
             room_id: classroom.id,
             aid: adventure.id,
@@ -236,23 +245,49 @@
                 'X-CSRF-TOKEN': '{{ csrf_token() }}'
             }
         }).then( (response) => {
-            processes = [];
-            for (var k in response.data.processes) {
-                var p = response.data.processes[k];
-                processes[p.seat] = p;
+            if (!response.data || !Array.isArray(response.data.processes)) {
+                console.error('get_processes invalid response:', response.data);
+                return;
             }
-            for (var k in characters) {
-                var p = processes[k];
-                var row = document.getElementById('char' + k);
-                if (worksheet.next_task == tno || p) {
-                    row.classList.remove('hidden');
-                } else {
-                    row.classList.add('hidden');
+            var mergedByUuid = Object.assign({}, initialProcesses[tno] || {});
+            for (var i in response.data.processes) {
+                var proc = response.data.processes[i];
+                if (proc && proc.uuid) {
+                    mergedByUuid[String(proc.uuid).toLowerCase()] = proc;
                 }
-                fill_row(k, p);
-                set_node(k, tno, p ? (p.reviewed_at != null ? 'pass' : 'wait') : 'none');
             }
+            initialProcesses[tno] = mergedByUuid;
+            render_task_processes(tno, mergedByUuid);
+        }).catch( (error) => {
+            console.error('get_processes failed:', error.response ? error.response.data : error);
         });
+    }
+
+    function render_task_processes(tno, processesByUuid) {
+        processes = [];
+        for (var k in characters) {
+            var charUuid = characters[k] && characters[k].uuid ? String(characters[k].uuid).toLowerCase() : '';
+            var p = charUuid ? processesByUuid[charUuid] : undefined;
+            if (p) {
+                processes[k] = p;
+            }
+            var row = document.getElementById('char' + k);
+            if (!row) continue;
+            if (worksheet.next_task == tno || p) {
+                row.classList.remove('hidden');
+            } else {
+                row.classList.add('hidden');
+            }
+            fill_row(k, p);
+            set_node(k, tno, get_node_state(tno, p));
+        }
+    }
+
+    function get_node_state(task_id, p) {
+        if (!p) return 'none';
+        if (p.reviewed_at != null) return 'pass';
+        if (tasks[task_id] && !tasks[task_id].review && p.completed_at != null) return 'pass';
+        return 'wait';
     }
 
     function fill_row(seat, p) {
@@ -263,7 +298,7 @@
         if (p) {
             done.innerHTML = p.completed_at ? p.completed_at : '已完成';
             comment.value = p.comments != null ? p.comments : '';
-            ok.checked = (p.reviewed_at != null);
+            ok.checked = (get_node_state(p.task_id, p) == 'pass');
             notice.checked = !!p.noticed;
             comment.disabled = false;
             ok.disabled = false;
@@ -296,6 +331,14 @@
         }
     }
 
+    function sync_cached_process(seat, process) {
+        processes[seat] = process;
+        if (process && process.task_id && process.uuid) {
+            if (!initialProcesses[process.task_id]) initialProcesses[process.task_id] = {};
+            initialProcesses[process.task_id][String(process.uuid).toLowerCase()] = process;
+        }
+    }
+
     function task_comments(seat) {
         if (!processes[seat]) return;
         var comments = document.getElementById('comment' + seat).value;
@@ -308,7 +351,7 @@
                 'X-CSRF-TOKEN': '{{ csrf_token() }}'
             }
         }).then( (response) => {
-            processes[seat] = response.data.process;
+            sync_cached_process(seat, response.data.process);
         });
     }
 
@@ -325,7 +368,7 @@
                 'X-CSRF-TOKEN': '{{ csrf_token() }}'
             }
         }).then( (response) => {
-            processes[seat] = response.data.process;
+            sync_cached_process(seat, response.data.process);
         }).catch( () => {
             node.checked = !node.checked;
         });
@@ -345,9 +388,9 @@
             }
         }).then( (response) => {
             var process = response.data.process;
-            processes[seat] = process;
+            sync_cached_process(seat, process);
             fill_row(seat, process);
-            set_node(seat, process.task_id, process.reviewed_at != null ? 'pass' : 'wait');
+            set_node(seat, process.task_id, get_node_state(process.task_id, process));
         }).catch( () => {
             node.checked = !node.checked;
         });
